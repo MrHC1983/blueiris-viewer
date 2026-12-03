@@ -1,0 +1,19 @@
+{
+  "domain": "blueiris_viewer",
+  "name": "Blue Iris Viewer",
+  "codeowners": [
+    "@MrHC1983"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom"
+  ],
+  "documentation": "https://github.com/MrHC1983/blueiris-viewer",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/MrHC1983/blueiris-viewer/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

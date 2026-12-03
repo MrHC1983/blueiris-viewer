@@ -1,0 +1,72 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Blue Iris Viewer",
+        "description": "Connect using a dedicated Blue Iris viewing account. Enable live and recorded viewing, and disable administrator access, PTZ, profile changes, clip creation, and audio/talk. Select the Home Assistant users who may open the viewer.",
+        "data": {
+          "url": "Blue Iris server URL",
+          "username": "Blue Iris username",
+          "password": "Blue Iris password",
+          "verify_ssl": "Verify HTTPS certificate",
+          "sidebar_title": "Sidebar title",
+          "allowed_user_ids": "Allowed Home Assistant users"
+        },
+        "data_description": {
+          "url": "Full HTTP or HTTPS URL, including its port and any configured base path. Do not include credentials in the URL.",
+          "password": "Stored by Home Assistant and used by the server to sign in to the viewing account.",
+          "verify_ssl": "Check the Blue Iris server's HTTPS certificate.",
+          "allowed_user_ids": "Only the selected active Home Assistant accounts can open cameras and recordings."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the Blue Iris connection",
+        "description": "Change the server or viewing account. Leave the password blank to keep the saved password. Change the sidebar title and allowed users in the integration's options.",
+        "data": {
+          "url": "Blue Iris server URL",
+          "username": "Blue Iris username",
+          "password": "New Blue Iris password",
+          "verify_ssl": "Verify HTTPS certificate"
+        },
+        "data_description": {
+          "password": "Leave blank to keep the saved password."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Blue Iris again",
+        "description": "Enter the current credentials for the dedicated viewing account.",
+        "data": {
+          "username": "Blue Iris username",
+          "password": "Blue Iris password"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Enter an HTTP or HTTPS Blue Iris URL without credentials, a query string, or a fragment.",
+      "invalid_auth": "The viewing account could not sign in. Check its username and password.",
+      "cannot_connect": "Unable to connect to Blue Iris. Check the server URL, network connection, and HTTPS certificate settings.",
+      "read_only_required": "Use a dedicated viewing account with recorded viewing enabled and administrator, PTZ, profile-change, clip-creation, and audio/talk permissions disabled.",
+      "no_users": "No active Home Assistant user accounts are available. Activate a user account before configuring the viewer.",
+      "invalid_users": "Select at least one active Home Assistant user from the list. System accounts cannot use the viewer."
+    },
+    "abort": {
+      "already_configured": "This Blue Iris server is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Blue Iris Viewer options",
+        "description": "Choose the sidebar title and the Home Assistant accounts allowed to open this viewer.",
+        "data": {
+          "sidebar_title": "Sidebar title",
+          "allowed_user_ids": "Allowed Home Assistant users"
+        }
+      }
+    },
+    "error": {
+      "no_users": "No active Home Assistant user accounts are available. Activate a user account before configuring the viewer.",
+      "invalid_users": "Select at least one active Home Assistant user from the list. System accounts cannot use the viewer."
+    }
+  }
+}

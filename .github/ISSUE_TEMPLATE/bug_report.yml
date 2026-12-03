@@ -1,0 +1,28 @@
+name: Bug report
+description: Report a reproducible viewer or setup problem.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include passwords, cookies, Home Assistant tokens, private footage or unredacted network captures.
+        Use private security reporting for vulnerabilities.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Integration, Home Assistant, Blue Iris, UI3 and browser versions.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the expected behaviour and steps to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted error details
+      description: Remove private server addresses, credentials and tokens.
+      render: text
