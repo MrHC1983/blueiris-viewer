@@ -33,6 +33,7 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     source = list(source_files())
     runtime = [p for p in source if p.relative_to(ROOT).parts[0] == "custom_components"]
+    runtime.extend(p for p in source if p.relative_to(ROOT).parts[0] == "docs")
     runtime.extend(ROOT / name for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "README.md"))
     outputs = [
         (args.output / f"BlueIris-Viewer-HACS-{version}{suffix}-source.zip", source),

@@ -200,6 +200,19 @@ class ProxySecurity(unittest.IsolatedAsyncioTestCase):
         public = re.search(r'var local_bi_session = "([a-f0-9]+)";', body)[1]
         return response, body, public
 
+    async def test_all_response_types_have_opaque_csp_and_no_browser_cookies(self):
+        for path in ["/ui3.htm", "/image/front", "/ui3/test.css", "/ui3/ui3-local-overrides.js"]:
+            response = await self.get(path)
+            await response.read()
+            self.assertEqual(response.headers["Content-Security-Policy"].split(";")[0], "sandbox allow-scripts")
+            self.assertEqual(response.headers["Access-Control-Allow-Origin"], "null")
+            self.assertNotIn("Set-Cookie", response.headers)
+            self.assertNotIn("Access-Control-Allow-Credentials", response.headers)
+            self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
+        response = await self.post({"cmd": "login"})
+        self.assertEqual(response.headers["Content-Security-Policy"].split(";")[0], "sandbox allow-scripts")
+        self.assertNotIn("Set-Cookie", response.headers)
+
     async def test_unknown_identity_never_contacts_upstream(self):
         for headers in [{}, self.headers(EXCLUDED), {"X-Remote-User-Id": OWNER}]:
             response = await self.client.get(PREFIX + "/ui3.htm", headers=headers)

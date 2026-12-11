@@ -116,7 +116,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             hass,
             frontend_url_path=runtime.panel_path,
             webcomponent_name="blueiris-viewer-panel",
-            module_url=f"{STATIC_PATH}/panel.js?v=0.1.0",
+            module_url=f"{STATIC_PATH}/panel.js?v=0.1.3",
             sidebar_title=settings.get("sidebar_title", DEFAULT_TITLE),
             sidebar_icon="mdi:movie-play-outline",
             require_admin=all(user.is_admin for user in active_users),

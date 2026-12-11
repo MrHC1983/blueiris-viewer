@@ -16,7 +16,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = "blueiris_viewer"
-IGNORED = {".git", "__pycache__", ".pytest_cache", ".ruff_cache", ".venv", "venv", "dist"}
+IGNORED = {".git", "__pycache__", ".pytest_cache", ".ruff_cache", ".venv", "venv", "dist", "node_modules"}
 FORBIDDEN_NAMES = {"deployment.json", "options.json", "secrets.yaml", "configuration.yaml", ".env", ".storage"}
 IP_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 TOKEN_RE = re.compile(r"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,})")
@@ -42,7 +42,7 @@ def validate(*, release: bool = False, forbidden: tuple[str, ...] = ()) -> list[
     if directories != [DOMAIN]:
         errors.append("custom_components must contain exactly blueiris_viewer")
     required = [
-        "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "hacs.json",
+        "docs/TESTING.md", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "hacs.json",
         f"custom_components/{DOMAIN}/__init__.py",
         f"custom_components/{DOMAIN}/manifest.json",
         f"custom_components/{DOMAIN}/config_flow.py",

@@ -6,7 +6,11 @@ Only an authenticated Home Assistant user selected in the integration's allowlis
 
 The server binds each cookie to its Home Assistant user and refresh token. It checks the current user, allowlist, refresh-session validity and Home Assistant authentication restrictions on subsequent requests. Client-supplied identity headers do not grant access. Revocation callbacks, expiry handling and integration unloading invalidate sessions and cancel active work.
 
-The viewer cookie is a bearer credential for this restricted viewer. HttpOnly prevents ordinary JavaScript from reading it, but cannot protect a browser or Home Assistant origin that is already compromised. HTTPS should protect access over untrusted networks. Cookies are marked Secure when the request is HTTPS.
+The renewal cookie remains HttpOnly and SameSite=Strict, with Secure on HTTPS. It is used only by the Home Assistant panel's authenticated bootstrap/renewal request. The opaque viewer does not need cross-site cookies or any HA token.
+
+Bootstrap returns a separate 256-bit read-only capability, derived using HMAC-SHA256 with a process-random secret. The frame URL and rewritten asset/media URLs carry this capability. Only its hash and lease mapping are retained; the renewal cookie is not disclosed to UI3. The capability is checked against the same HA user/refresh-session binding on every request, expires with the five-minute lease, and is invalidated on revocation, unload or restart. Renewal does not reload playback. Capabilities cannot bootstrap or renew a session or grant general HA API access.
+
+Treat capability URLs as private credentials for the restricted viewer. Do not share/bookmark them or include them in access logs, diagnostics or screenshots. Responses use no-store and no-referrer. Use HTTPS over untrusted networks. The integration does not protect an already-compromised Home Assistant frontend or host.
 
 ## Upstream credentials
 
@@ -28,7 +32,13 @@ Only the configured Blue Iris HTTP/HTTPS origin and base path are used. Client i
 
 An administrator who configures a server URL can direct Home Assistant to that server. This integration is not an SSRF boundary against a trusted Home Assistant administrator.
 
-UI3 HTML and JavaScript are served from the configured Blue Iris server through Home Assistant's origin. That server and its UI3 code must be trusted. A compromised UI3 response could execute in the Home Assistant origin; path-scoped cookies and proxy operation restrictions are **not** a JavaScript sandbox. Do not connect an untrusted server or serve arbitrary web content through this integration.
+UI3 is displayed in an iframe with `sandbox="allow-scripts"`; `allow-same-origin` is deliberately absent. Every proxied response also receives `Content-Security-Policy: sandbox allow-scripts`, with object/frame/worker loading, form submission and base-URL changes disabled. Opening a proxy document directly therefore retains the opaque origin. UI3 cannot read the parent DOM, Home Assistant local storage or real document cookies, remove its sandbox, navigate the top-level page, or install a service worker.
+
+A small integration-owned shim supplies in-memory UI3 preferences and a compatibility cookie; it never bridges parent data or messages. Preferences reset when the frame reloads. Native browser storage and cookies remain inaccessible to the opaque document.
+
+The capability route permits `Origin: null` and cross-site fetch metadata because browsers use these for opaque frames. `null` alone grants no access: authorization always requires a valid capability. CORS is limited to this route and the literal null origin, never allows credentials, and permits only GET/HEAD/POST and the Content-Type, Range and X-Requested-With preflight headers. Missing, expired and revoked capabilities are refused before any upstream call, including preflight. Bootstrap retains the strict same-origin policy and HA bearer authentication. The old cookie-only proxy URLs no longer exist.
+
+Upstream cookies and CORS/CSP/reporting headers cannot replace the integration's isolation policy. A compromised Blue Iris server can still expose or falsify the footage available to its dedicated account and knows its own content; keep that server maintained.
 
 ## What is intentionally excluded
 

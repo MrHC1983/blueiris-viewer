@@ -27,7 +27,7 @@ The camera selector and recording history come from Blue Iris. Restrict cameras 
 
 ## Installation
 
-Once this repository is public:
+Until the default catalogue submission is accepted, install it as a HACS custom repository:
 
 1. Open **HACS → ⋮ → Custom repositories**.
 2. Add `https://github.com/MrHC1983/blueiris-viewer` as an **Integration**.
@@ -42,7 +42,7 @@ See [installation and account setup](docs/INSTALL.md) for the Blue Iris permissi
 
 ## How access works
 
-Home Assistant authenticates the viewer's bootstrap request. The integration then issues a short-lived, path-scoped, HttpOnly viewer cookie tied to that Home Assistant user and refresh session. Every viewer request checks that binding and the current allowlist before contacting Blue Iris. Revoked sessions and integration unloading terminate active viewer work.
+Home Assistant authenticates the viewer's bootstrap request. The integration then issues a short-lived, path-scoped, HttpOnly viewer cookie tied to that Home Assistant user and refresh session. The panel also receives a separate, short-lived read-only capability for the sandboxed viewer. Every capability request checks the Home Assistant binding and current allowlist before contacting Blue Iris. The renewal cookie remains SameSite=Strict and is never used to authenticate the isolated frame. Revoked sessions and integration unloading terminate active viewer work.
 
 The browser connects to Home Assistant for the page, images and streams. Home Assistant performs the Blue Iris challenge login and forwards permitted operations to the configured server. This avoids putting the Blue Iris password in a dashboard URL or asking household members to share a Blue Iris login.
 
@@ -54,7 +54,7 @@ Home Assistant stores the dedicated account credentials in its configuration ent
 - PTZ, trigger buttons, administrative controls, clip deletion and clip export are unavailable.
 - A sidebar entry may be visible to a user who is not permitted to open it. The server enforces access independently of sidebar visibility.
 - The integration uses HTTP streaming supported by the installed UI3. It does not expose an unrestricted Blue Iris API or WebSocket tunnel.
-- Use a trusted Blue Iris server. Its UI3 JavaScript is served through Home Assistant's origin, so the proxy is **not a JavaScript isolation boundary**. See [security design](docs/SECURITY.md).
+- UI3 runs in an opaque-origin iframe (`sandbox="allow-scripts"`, without `allow-same-origin`). A response CSP applies the same sandbox when a proxy page is opened directly. It cannot read Home Assistant's DOM, local storage or cookies. Viewer preferences remain in memory and reset when the frame reloads. See [security design](docs/SECURITY.md).
 - This is an independent community integration, not an official Blue Iris, Home Assistant or HACS product.
 
 ## Development and releases

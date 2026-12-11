@@ -8,16 +8,18 @@ import asyncio
 import hashlib
 import json
 import logging
+from pathlib import Path
 import re
 import secrets
 import zlib
 from dataclasses import dataclass, field
-from http.cookies import SimpleCookie
 from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, web
 from multidict import CIMultiDict
 from yarl import URL
+
+SANDBOX_COMPAT = (Path(__file__).parent / "frontend" / "sandbox.js").read_text(encoding="utf-8")
 
 MAX_HTML_BYTES = 2 * 1024 * 1024
 
@@ -321,6 +323,9 @@ def rewrite_html(body, prefix, state=None, upstream_token=None, base_url=None):
         text = text.replace(upstream_token or state.token, state.public_token)
         text = re.sub(r'(?m)^([ \t]*)var local_bi_session\s*=\s*[^\r\n]*$',
                       lambda m: m[1] + "var local_bi_session = " + json.dumps(state.public_token) + ";", text)
+    shim = "<script>" + SANDBOX_COMPAT + "</script>"
+    head = re.search(r"<head\b[^>]*>", text, re.I)
+    text = text[:head.end()] + shim + text[head.end():] if head else shim + text
     return text.encode("utf-8")
 
 
@@ -356,38 +361,30 @@ def rewrite_location(value, prefix, state=None, upstream_token=None, base_url=No
         raise web.HTTPBadGateway(text="Blue Iris returned an invalid redirect.") from None
 
 
-def rewrite_cookie(value, prefix, secure, public_token=None):
-    cookie = SimpleCookie()
-    cookie.load(value)
-    result = []
-    for name, morsel in cookie.items():
-        # Blue Iris uses only this cookie for its web session. Do not let an
-        # upstream response introduce cookies elsewhere on Home Assistant.
-        if name != "session":
-            continue
-        if public_token is not None:
-            morsel.set(name, public_token, public_token)
-        morsel["domain"] = ""
-        morsel["path"] = prefix + "/"
-        morsel["samesite"] = "Lax"
-        morsel["secure"] = secure
-        # Do not force HttpOnly: BI's own JavaScript can read the session cookie.
-        result.append(morsel.OutputString())
-    return result
+def isolated_headers():
+    """Enforce an opaque origin even when a proxy URL is opened directly.
 
-
-def browser_cookie(state, prefix, secure):
-    return rewrite_cookie("session=" + state.public_token, prefix, secure)[0]
+    Only the capability routes use this CORS policy. No cookies, Authorization
+    headers or other ambient HA credentials are accepted as viewer authority.
+    """
+    return {
+        "Content-Security-Policy": "sandbox allow-scripts; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'",
+        "Access-Control-Allow-Origin": "null",
+        "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges",
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+    }
 
 
 def response_headers(upstream, prefix, secure, state, upstream_token, transformed=False, base_url=None, current_path="/"):
-    blocked = HOP_HEADERS | {"set-cookie"}
+    blocked = HOP_HEADERS | {"set-cookie", "content-security-policy", "content-security-policy-report-only", "service-worker-allowed", "report-to", "reporting-endpoints", "refresh", "link"}
     blocked |= {x.strip().lower() for x in upstream.headers.get("Connection", "").split(",")}
     if transformed:
         blocked |= {"content-length", "content-encoding", "etag", "content-md5"}
     headers = CIMultiDict()
     for name, value in upstream.headers.items():
-        if name.lower() in blocked:
+        if name.lower() in blocked or name.lower().startswith("access-control-"):
             continue
         if name.lower() == "location":
             value = rewrite_location(value, prefix, state, upstream_token, base_url, current_path)
@@ -396,13 +393,9 @@ def response_headers(upstream, prefix, secure, state, upstream_token, transforme
         if upstream_token:
             value = value.replace(upstream_token, state.public_token)
         headers.add(name, value)
-    # Never pass any server session cookie to the browser, including a new
-    # challenge cookie returned after an upstream expiry.
-    headers.add("Set-Cookie", browser_cookie(state, prefix, secure))
-    headers["Cache-Control"] = "private, no-store"
-    headers["Referrer-Policy"] = "same-origin"
-    headers["X-Content-Type-Options"] = "nosniff"
-    # SAMEORIGIN is retained: the browser sees the Home Assistant origin.
+    # The isolated frame uses a capability, never a cookie. Upstream policy
+    # cannot remove the sandbox, broaden CORS or install a service worker.
+    headers.update(isolated_headers())
     return headers
 
 
@@ -455,8 +448,7 @@ def json_response(value, state, prefix, secure, status=200, headers=None, upstre
     outgoing = CIMultiDict(headers or {})
     outgoing["Content-Type"] = "application/json; charset=utf-8"
     outgoing["Cache-Control"] = "private, no-store"
-    if "Set-Cookie" not in outgoing:
-        outgoing.add("Set-Cookie", browser_cookie(state, prefix, secure))
+    outgoing.update(isolated_headers())
     body = json.dumps(public_json(value, state, upstream_token or state.token), separators=(",", ":")).encode()
     return web.Response(status=status, headers=outgoing, body=body)
 

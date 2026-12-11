@@ -76,7 +76,7 @@ class BlueIrisViewerPanel extends HTMLElement {
           <p id="message">Connecting to Home Assistant…</p>
           <button id="retry" class="retry" type="button" hidden>Try again</button>
         </div>
-        <iframe id="viewer" title="Blue Iris camera viewer" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer" hidden></iframe>
+        <iframe sandbox="allow-scripts" id="viewer" title="Blue Iris camera viewer" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer" hidden></iframe>
       </main>
     `;
     this._title = root.querySelector("#title");
@@ -188,6 +188,7 @@ class BlueIrisViewerPanel extends HTMLElement {
     if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return null;
     const url = new URL(value, window.location.origin);
     const prefix = `/api/blueiris_viewer/${encodeURIComponent(entryId)}/proxy/`;
+    if (!/^[0-9a-f]{64}\//.test(url.pathname.slice(prefix.length))) return null;
     if (url.origin !== window.location.origin || !url.pathname.startsWith(prefix) || url.username || url.password || url.hash) return null;
     const forbidden = new Set(["authsig", "access_token", "refresh_token", "token", "session", "user", "username", "pw", "password", "authorization"]);
     if ([...url.searchParams.keys()].some((key) => forbidden.has(key.toLowerCase()))) return null;
@@ -247,7 +248,7 @@ class BlueIrisViewerPanel extends HTMLElement {
         this._showStatus("Home Assistant returned an invalid viewer session. Check the integration configuration.", true);
         return;
       }
-      // Renewal extends the cookie lease without reloading or seeking video.
+      // Renewal extends the frame capability without reloading or seeking video.
       if (frameUrl !== this._iframeUrl) {
         this._iframe.src = frameUrl;
         this._iframeUrl = frameUrl;

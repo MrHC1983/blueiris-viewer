@@ -9,6 +9,7 @@ import asyncio
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 import hashlib
+import hmac
 import re
 import secrets
 import time
@@ -25,6 +26,7 @@ class SessionDenied(Exception):
 @dataclass(repr=False)
 class ViewerLease:
     key: str
+    viewer_key: str
     user_id: str
     refresh_token_id: str
     expires_at: float
@@ -66,6 +68,8 @@ class ViewerSessionStore:
         self.user_not_allowed = user_not_allowed
         self.ttl = ttl
         self.leases = {}
+        self.viewer_keys = {}
+        self.capability_secret = secrets.token_bytes(32)
         self.closed = False
 
     @staticmethod
@@ -73,6 +77,16 @@ class ViewerSessionStore:
         if not isinstance(cookie, str) or not COOKIE_RE.fullmatch(cookie):
             return None
         return hashlib.sha256(cookie.encode("ascii")).hexdigest()
+
+    def viewer_capability(self, cookie):
+        """Separate read-only frame capability; never expose the renewal cookie."""
+        return hmac.new(self.capability_secret, cookie.encode("ascii"), hashlib.sha256).hexdigest()
+
+    async def authorize_viewer(self, capability, request):
+        if not isinstance(capability, str) or not re.fullmatch(r"[0-9a-f]{64}", capability):
+            raise SessionDenied()
+        key = self.viewer_keys.get(hashlib.sha256(capability.encode("ascii")).hexdigest())
+        return await self._authorize_key(key, request)
 
     async def _validate_binding(self, user_id, refresh_token_id, request):
         if self.closed or user_id not in self.allowed_user_ids:
@@ -130,7 +144,9 @@ class ViewerSessionStore:
             raise SessionDenied()
         cookie = secrets.token_urlsafe(32)
         key = self._key(cookie)
-        lease = ViewerLease(key, user_id, refresh_token_id, 0)
+        viewer_key = hashlib.sha256(self.viewer_capability(cookie).encode("ascii")).hexdigest()
+        lease = ViewerLease(key, viewer_key, user_id, refresh_token_id, 0)
+        self.viewer_keys[viewer_key] = key
         self.leases[key] = lease
 
         def revoked_by_ha():
@@ -143,7 +159,9 @@ class ViewerSessionStore:
         return cookie, lease
 
     async def authorize(self, cookie, request):
-        key = self._key(cookie)
+        return await self._authorize_key(self._key(cookie), request)
+
+    async def _authorize_key(self, key, request):
         lease = self.leases.get(key)
         if self.closed or lease is None or not lease.active or lease.expires_at <= time.monotonic():
             if key:
@@ -164,6 +182,7 @@ class ViewerSessionStore:
         lease = self.leases.pop(key, None)
         if lease is None:
             return
+        self.viewer_keys.pop(lease.viewer_key, None)
         lease.active = False
         if lease.timer is not None:
             lease.timer.cancel()
@@ -202,3 +221,27 @@ class ViewerSessionStore:
         self.closed = True
         for key in tuple(self.leases):
             self._revoke_key(key)
+
+
+def check_viewer_origin(request):
+    """Capability routes permit opaque frames, never arbitrary web origins.
+
+    Origin:null is not authentication. The separate frame capability and its
+    current HA binding are required by the caller for every request/preflight.
+    Images/navigation may omit Origin; they still require the capability.
+    Bootstrap continues to use the stricter check_same_origin policy.
+    """
+    origins = request.headers.getall("Origin", [])
+    sites = request.headers.getall("Sec-Fetch-Site", [])
+    if len(origins) > 1 or len(sites) > 1:
+        raise SessionDenied()
+    if sites and sites[0] not in {"same-origin", "none", "cross-site"}:
+        raise SessionDenied()
+    if origins and origins != ["null"]:
+        try:
+            if URL(origins[0]).origin() != request.url.origin():
+                raise SessionDenied()
+        except (TypeError, ValueError):
+            raise SessionDenied() from None
+    if request.method in {"POST", "OPTIONS"} and origins != ["null"]:
+        raise SessionDenied()

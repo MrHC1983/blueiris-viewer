@@ -2,9 +2,9 @@
 
 ## Current publication state
 
-This prepared source package is a release candidate. A public GitHub owner must be selected and its repository created before HACS custom-repository installation is available. The `REPOSITORY_OWNER` value is deliberately a placeholder, and the release validator refuses to publish-ready package it.
+The public repository is `MrHC1983/blueiris-viewer`. HACS custom-repository installation is available. Default catalogue inclusion is reviewed separately in `hacs/default#15528`.
 
-The original integration code has an MIT License prepared for community distribution. Confirm the copyright attribution and license choice before the first public release. UI3 and Blue Iris retain their own licenses; see the third-party notices.
+The original integration code uses the MIT License. UI3 and Blue Iris retain their own licenses; see the third-party notices.
 
 ## Prepare repository metadata
 
@@ -30,7 +30,7 @@ python tools/validate_package.py --release
 python tools/build_release.py
 ```
 
-The source archive contains documentation, tests, tools and runtime code. The manual-install archive contains `custom_components/blueiris_viewer` and license/readme files. `SHA256SUMS.txt` records their checksums. Archives omit VCS data, Python caches and generated `dist` files. `--draft` permits unfinished ownership metadata and clearly labels the archives as drafts.
+The source archive contains documentation, tests, tools and runtime code. The manual-install archive contains `custom_components/blueiris_viewer`, documentation and license/readme files. `SHA256SUMS.txt` records their checksums. Archives omit VCS data, Python caches and generated `dist` files. `--draft` permits unfinished ownership metadata and clearly labels the archives as drafts.
 
 The release-hygiene validator detects common token formats, private network addresses and accidental deployment files. Its optional `--forbid-file /path/outside/repo.txt` accepts an untracked list of additional private literals. Do not commit that list. Automated checks are not a guarantee that every secret or private detail is detected.
 

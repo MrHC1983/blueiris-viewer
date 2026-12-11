@@ -1,4 +1,4 @@
-"""Home Assistant authenticated bootstrap and cookie-authorized UI3 routes."""
+"""HA-authenticated bootstrap and capability-authorized opaque UI3 routes."""
 
 from aiohttp import web
 
@@ -9,8 +9,8 @@ from homeassistant.components.http import (
 )
 
 from .const import COOKIE_NAME, DOMAIN, SESSION_SECONDS
-from .proxy import VIEWER_ENTRY
-from .sessions import SessionDenied, check_same_origin
+from .proxy import VIEWER_ENTRY, isolated_headers
+from .sessions import SessionDenied, check_same_origin, check_viewer_origin
 
 
 def cookie_path(entry_id):
@@ -68,7 +68,7 @@ class ViewerSessionView(HomeAssistantView):
             # HA authentication, including an excluded user's account switch.
             raise deny(entry_id, request.secure) from None
         response = web.json_response({
-            "iframe_url": runtime.prefix + VIEWER_ENTRY,
+            "iframe_url": runtime.prefix + "/" + runtime.sessions.viewer_capability(cookie) + VIEWER_ENTRY,
             "expires_in": SESSION_SECONDS,
         }, headers={"Cache-Control": "no-store", "Referrer-Policy": "same-origin"})
         response.set_cookie(COOKIE_NAME, cookie, path=cookie_path(entry_id),
@@ -78,11 +78,11 @@ class ViewerSessionView(HomeAssistantView):
 
 
 class ViewerProxyView(HomeAssistantView):
-    url = f"/api/{DOMAIN}/{{entry_id}}/proxy/{{path:.*}}"
-    extra_urls = [f"/api/{DOMAIN}/{{entry_id}}/proxy"]
+    url = f"/api/{DOMAIN}/{{entry_id}}/proxy/{{capability}}/{{path:.*}}"
+    extra_urls = [f"/api/{DOMAIN}/{{entry_id}}/proxy/{{capability}}"]
     name = f"api:{DOMAIN}:proxy"
-    # UI3 cannot add HA's Bearer header to every asset/media request. This view
-    # instead requires the strictly checked, HA-bound viewer cookie below.
+    # Sandboxed UI3 has no HA cookies or tokens. Each route requires a separate
+    # short-lived read-only capability bound to a validated HA refresh session.
     requires_auth = False
     cors_allowed = False
     max_body_size = 2 * 1024 * 1024
@@ -90,20 +90,29 @@ class ViewerProxyView(HomeAssistantView):
     def __init__(self, entries):
         self.entries = entries
 
-    async def _handle(self, request, entry_id, path=""):
+    async def _handle(self, request, entry_id, capability, path=""):
         runtime = self.entries.get(entry_id)
-        if runtime is None:
-            raise web.HTTPNotFound()
         try:
-            check_same_origin(request, require_ajax=request.method == "POST")
-        except SessionDenied:
-            raise deny(entry_id, request.secure, clear_cookie=False) from None
-        try:
-            lease = await runtime.sessions.authorize(request.cookies.get(COOKIE_NAME), request)
-            # Derive the BI path from the raw URL to preserve encoded clip IDs;
-            # never trust a client-supplied prefix, host or upstream URL.
+            if runtime is None:
+                raise SessionDenied()
+            check_viewer_origin(request)
+            lease = await runtime.sessions.authorize_viewer(capability, request)
+            if request.method == "OPTIONS":
+                methods = request.headers.getall("Access-Control-Request-Method", [])
+                fields = request.headers.getall("Access-Control-Request-Headers", [])
+                if methods not in (["GET"], ["HEAD"], ["POST"]) or len(fields) > 1:
+                    raise SessionDenied()
+                requested = {x.strip().lower() for x in ",".join(fields).split(",") if x.strip()}
+                if requested - {"content-type", "range", "x-requested-with"}:
+                    raise SessionDenied()
+                return web.Response(status=204, headers=isolated_headers() | {
+                    "Access-Control-Allow-Methods": "GET, HEAD, POST",
+                    "Access-Control-Allow-Headers": "Content-Type, Range, X-Requested-With",
+                })
+            # The raw URL preserves encoded clip IDs. A capability cannot choose
+            # a different upstream host or escape this entry's fixed prefix.
             raw = request.raw_path
-            prefix = runtime.prefix
+            prefix = runtime.prefix + "/" + capability
             if raw == prefix or raw.startswith(prefix + "?"):
                 raw_path = "/" + raw[len(prefix):]
             elif raw.startswith(prefix + "/"):
@@ -114,13 +123,20 @@ class ViewerProxyView(HomeAssistantView):
                 return await runtime.proxy.handle(request, prefix=prefix, raw_path=raw_path,
                                                   user_id=lease.user_id, secure=request.secure)
         except SessionDenied:
-            raise deny(entry_id, request.secure) from None
+            raise web.HTTPForbidden(text="Open the Blue Iris Viewer panel with an allowed Home Assistant account.",
+                                    headers=isolated_headers()) from None
+        except web.HTTPException as error:
+            error.headers.update(isolated_headers())
+            raise
 
-    async def get(self, request, entry_id, path=""):
-        return await self._handle(request, entry_id, path)
+    async def get(self, request, entry_id, capability, path=""):
+        return await self._handle(request, entry_id, capability, path)
 
-    async def head(self, request, entry_id, path=""):
-        return await self._handle(request, entry_id, path)
+    async def head(self, request, entry_id, capability, path=""):
+        return await self._handle(request, entry_id, capability, path)
 
-    async def post(self, request, entry_id, path=""):
-        return await self._handle(request, entry_id, path)
+    async def post(self, request, entry_id, capability, path=""):
+        return await self._handle(request, entry_id, capability, path)
+
+    async def options(self, request, entry_id, capability, path=""):
+        return await self._handle(request, entry_id, capability, path)
